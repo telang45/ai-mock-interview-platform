@@ -32,4 +32,7 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         # Import models here to ensure they are registered on Base
         from app.models.user import User
+        from app.models.session import Session
+        from app.models.session_question import SessionQuestion
         await conn.run_sync(Base.metadata.create_all)
+

@@ -33,6 +33,14 @@ async def submit_answer(
             detail="Not authorized to access this session"
         )
 
+    if session.mode == "live_adaptive":
+        from app.services.live_flow_service import submit_live_answer
+        return await submit_live_answer(
+            db=db,
+            session_id=session_id,
+            payload=payload
+        )
+
     return await scripted_flow_service.submit_scripted_answer(
         db=db,
         session_id=session_id,

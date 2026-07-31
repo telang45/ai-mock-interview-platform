@@ -139,22 +139,3 @@ async def test_submit_answer_flow():
         assert res_data_q2["next_question"]["text"] is None
         assert res_data_q2["next_question"]["question_order"] is None
 
-        # Create a live adaptive session to test 404 on submission
-        live_res = await ac.post(
-            "/sessions",
-            json={
-                "mode": "live_adaptive",
-                "domain": "General"
-            },
-            headers=headers_a
-        )
-        assert live_res.status_code == 201
-        live_session_id = live_res.json()["session_id"]
-        live_q1_id = live_res.json()["first_question"]["question_id"]
-
-        submit_live_res = await ac.post(
-            f"/sessions/{live_session_id}/answers",
-            json={"question_id": live_q1_id, "filler_words": {}, "pace_wpm": 120.0, "pause_count": 0, "long_pause_seconds": 0.0, "repeated_words": {}, "inappropriate_words": [], "facial_expression": {}},
-            headers=headers_a
-        )
-        assert submit_live_res.status_code == 404

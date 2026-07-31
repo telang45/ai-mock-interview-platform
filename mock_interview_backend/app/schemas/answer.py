@@ -10,6 +10,7 @@ class AnswerSubmitRequest(BaseModel):
     repeated_words: Dict[str, int]
     inappropriate_words: List[str]
     facial_expression: Dict[str, Any]
+    answer_transcript: Optional[str] = None
 
 class NextQuestionInfo(BaseModel):
     question_id: Optional[int] = None
@@ -20,3 +21,4 @@ class AnswerSubmitResponse(BaseModel):
     analysis_id: int
     delivery_feedback: List[str]
     next_question: Optional[NextQuestionInfo] = None
+    content_feedback: Optional[Dict[str, str]] = None

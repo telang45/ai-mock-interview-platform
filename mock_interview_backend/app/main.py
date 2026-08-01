@@ -45,6 +45,16 @@ async def intercept_session_creation(request: Request, call_next):
         )
     return response
 
+from fastapi.responses import JSONResponse
+from app.llm.client import LLMServiceError
+
+@app.exception_handler(LLMServiceError)
+async def llm_service_error_handler(request: Request, exc: LLMServiceError):
+    return JSONResponse(
+        status_code=503,
+        content={"detail": str(exc)}
+    )
+
 # Include routers
 app.include_router(auth_router)
 app.include_router(sessions_router)

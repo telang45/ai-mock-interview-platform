@@ -8,18 +8,7 @@ from app.models.answer_analysis import AnswerAnalysis
 from app.schemas.answer import AnswerSubmitRequest
 from app.services.delivery_feedback_service import generate_delivery_feedback
 from app.memory.session_store import session_store
-
-def stub_content_feedback(transcript: Optional[str]) -> dict:
-    return {
-        "what_to_say_more": "Mention more concrete examples and quantitative metrics to back up your achievements.",
-        "what_to_avoid": "Avoid vague generalities and overly casual phrasing.",
-        "structural_tip": "Structure your response using the STAR method (Situation, Task, Action, Result) to improve clarity."
-    }
-
-def stub_next_question(domain: Optional[str], history: List[dict]) -> str:
-    # A simple context-aware sounding next question
-    num_answered = len(history)
-    return f"Based on your previous answer in the {domain or 'General'} domain, can you describe how you managed the scope and timeline for this system (Turn {num_answered + 1})?"
+from app.llm import llm_service
 
 async def submit_live_answer(db: AsyncSession, session_id: int, payload: AnswerSubmitRequest) -> dict:
     # 1. Verify session exists and is live_adaptive, raise 404 if not.
@@ -50,10 +39,24 @@ async def submit_live_answer(db: AsyncSession, session_id: int, payload: AnswerS
     # 3. Extract answer_transcript from the payload into a local variable.
     answer_transcript = payload.answer_transcript
 
-    # 4. Calls stub functions to simulate LLM responses
-    content_feedback_dict = stub_content_feedback(answer_transcript)
+    # 4. Prepare analysis summary & request LLM content feedback
+    analysis_summary = {
+        "filler_words": payload.filler_words,
+        "pace_wpm": payload.pace_wpm,
+        "pause_count": payload.pause_count,
+        "long_pause_seconds": payload.long_pause_seconds,
+        "repeated_words": payload.repeated_words,
+        "inappropriate_words": payload.inappropriate_words,
+        "facial_expression": payload.facial_expression
+    }
+    content_feedback = await llm_service.generate_content_feedback(
+        domain=session.domain,
+        question=question.question_text,
+        transcript=answer_transcript,
+        analysis_summary=analysis_summary
+    )
 
-    # 5. Save analysis fields (same as scripted) into answer_analysis. Sets content_feedback to the stub feedback dict.
+    # 5. Save analysis fields (same as scripted) into answer_analysis.
     delivery_tips = generate_delivery_feedback(payload.dict())
 
     new_analysis = AnswerAnalysis(
@@ -67,28 +70,19 @@ async def submit_live_answer(db: AsyncSession, session_id: int, payload: AnswerS
         inappropriate_words=payload.inappropriate_words,
         facial_expression=payload.facial_expression,
         delivery_feedback=delivery_tips,
-        content_feedback=content_feedback_dict
+        content_feedback=content_feedback
     )
     db.add(new_analysis)
     await db.flush()  # Populates new_analysis.id
 
     # 6. Appends {question, analysis_summary} (no transcript) to the in‑memory session store
-    analysis_summary = {
-        "filler_words": payload.filler_words,
-        "pace_wpm": payload.pace_wpm,
-        "pause_count": payload.pause_count,
-        "long_pause_seconds": payload.long_pause_seconds,
-        "repeated_words": payload.repeated_words,
-        "inappropriate_words": payload.inappropriate_words,
-        "facial_expression": payload.facial_expression
-    }
     session_store.append_turn(
         session_id=session_id,
         question=question.question_text,
         analysis_summary=analysis_summary
     )
 
-    # 7. Inserts the new follow‑up question (from the stub) into session_questions.
+    # 7. Request LLM next question and insert it into session_questions.
     # Determine the next order sequence.
     order_stmt = select(SessionQuestion.question_order).where(
         SessionQuestion.session_id == session_id
@@ -98,7 +92,11 @@ async def submit_live_answer(db: AsyncSession, session_id: int, payload: AnswerS
     next_order = max_order + 1
 
     history = session_store.get_context(session_id).get("history", [])
-    new_q_text = stub_next_question(session.domain, history)
+    new_q_text = await llm_service.generate_next_question(
+        domain=session.domain,
+        history=history,
+        latest_transcript=answer_transcript
+    )
 
     new_question = SessionQuestion(
         session_id=session_id,
@@ -118,7 +116,7 @@ async def submit_live_answer(db: AsyncSession, session_id: int, payload: AnswerS
     return {
         "analysis_id": new_analysis.id,
         "delivery_feedback": delivery_tips,
-        "content_feedback": content_feedback_dict,
+        "content_feedback": content_feedback,
         "next_question": {
             "question_id": new_question.id,
             "text": new_question.question_text,

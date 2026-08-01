@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from app.models.session import Session
 from app.models.session_question import SessionQuestion
 from app.schemas.session import SessionCreateRequest
+from app.llm.llm_service import generate_question_bank
 
 async def create_session(db: AsyncSession, user_id: int, data: SessionCreateRequest) -> dict:
     # 1. Create a new session row
@@ -32,13 +33,14 @@ async def create_session(db: AsyncSession, user_id: int, data: SessionCreateRequ
                 )
             )
     elif data.mode == "scripted_bank":
-        # question_count is validated to be a positive integer in schema
-        for idx in range(1, data.question_count + 1):
+        # Call generate_question_bank and insert each returned question
+        questions = await generate_question_bank(data.domain, data.question_count)
+        for idx, q_text in enumerate(questions, start=1):
             questions_to_insert.append(
                 SessionQuestion(
                     session_id=new_session.id,
                     question_order=idx,
-                    question_text=f"Placeholder question {idx} for {data.domain or 'General'} domain.",
+                    question_text=q_text,
                     source="llm_generated"
                 )
             )

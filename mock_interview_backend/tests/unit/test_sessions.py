@@ -130,10 +130,17 @@ async def test_session_lifecycle():
         async with SessionLocal() as db:
             await db.execute(
                 text(
-                    "INSERT INTO answer_analysis (session_id, session_question_id) "
-                    "VALUES (:session_id, :question_id)"
+                    "INSERT INTO answer_analysis (session_id, session_question_id, pace_wpm, filler_words, pause_count, facial_expression) "
+                    "VALUES (:session_id, :question_id, :pace_wpm, :filler_words, :pause_count, :facial_expression)"
                 ),
-                {"session_id": session_id_a, "question_id": first_question_id}
+                {
+                    "session_id": session_id_a,
+                    "question_id": first_question_id,
+                    "pace_wpm": 150.0,
+                    "filler_words": '{"um": 2, "like": 1}',
+                    "pause_count": 2,
+                    "facial_expression": '{"confidence_score": 0.8}'
+                }
             )
             await db.commit()
 
@@ -149,10 +156,17 @@ async def test_session_lifecycle():
         async with SessionLocal() as db:
             await db.execute(
                 text(
-                    "INSERT INTO answer_analysis (session_id, session_question_id) "
-                    "VALUES (:session_id, :question_id)"
+                    "INSERT INTO answer_analysis (session_id, session_question_id, pace_wpm, filler_words, pause_count, facial_expression) "
+                    "VALUES (:session_id, :question_id, :pace_wpm, :filler_words, :pause_count, :facial_expression)"
                 ),
-                {"session_id": session_id_a, "question_id": second_question_id}
+                {
+                    "session_id": session_id_a,
+                    "question_id": second_question_id,
+                    "pace_wpm": 130.0,
+                    "filler_words": '{"uh": 1}',
+                    "pause_count": 4,
+                    "facial_expression": '{"confidence_score": 0.6}'
+                }
             )
             await db.commit()
 
@@ -169,6 +183,13 @@ async def test_session_lifecycle():
         end_data = response.json()
         assert end_data["session_id"] == session_id_a
         assert end_data["status"] == "completed"
+        assert end_data["report"] is not None
+        assert float(end_data["report"]["avg_pace_wpm"]) == 140.0
+        assert end_data["report"]["total_filler_count"] == 4
+        assert float(end_data["report"]["avg_confidence_score"]) == 0.7
+        assert end_data["report"]["total_pause_count"] == 6
+        assert end_data["report"]["metrics_breakdown"] is not None
+        assert "answers" in end_data["report"]["metrics_breakdown"]
 
         # Verify database session state
         async with SessionLocal() as db:
@@ -177,3 +198,23 @@ async def test_session_lifecycle():
             session_db = res.scalars().first()
             assert session_db.status == "completed"
             assert session_db.ended_at is not None
+
+        # 10. Test ending session with NO answers (should return report: None)
+        no_ans_session_res = await ac.post(
+            "/sessions",
+            json={
+                "mode": "scripted_own",
+                "domain": "Behavioral",
+                "questions": ["Question 1"]
+            },
+            headers=headers_a
+        )
+        assert no_ans_session_res.status_code == 201
+        no_ans_session_id = no_ans_session_res.json()["session_id"]
+        
+        response_no_ans = await ac.post(f"/sessions/{no_ans_session_id}/end", headers=headers_a)
+        assert response_no_ans.status_code == 200
+        end_data_no_ans = response_no_ans.json()
+        assert end_data_no_ans["session_id"] == no_ans_session_id
+        assert end_data_no_ans["status"] == "completed"
+        assert end_data_no_ans["report"] is None

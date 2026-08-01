@@ -6,6 +6,7 @@ from app.models.session import Session
 from app.models.session_question import SessionQuestion
 from app.schemas.session import SessionCreateRequest
 from app.llm.llm_service import generate_question_bank
+from app.services.report_service import generate_session_report
 
 async def create_session(db: AsyncSession, user_id: int, data: SessionCreateRequest) -> dict:
     # 1. Create a new session row
@@ -136,9 +137,12 @@ async def end_session(db: AsyncSession, session_id: int) -> dict:
     session.status = "completed"
     session.ended_at = datetime.now(timezone.utc)
     
+    report = await generate_session_report(db, session_id)
+    
     await db.commit()
     
     return {
         "session_id": session.id,
-        "status": session.status
+        "status": session.status,
+        "report": report
     }

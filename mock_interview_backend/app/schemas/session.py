@@ -1,5 +1,6 @@
-from pydantic import BaseModel, model_validator, Field
+from pydantic import BaseModel, model_validator, Field, ConfigDict
 from typing import Optional, List, Literal
+from datetime import datetime
 
 class SessionCreateRequest(BaseModel):
     mode: Literal['scripted_own', 'scripted_bank', 'live_adaptive']
@@ -34,6 +35,20 @@ class NextQuestionResponse(BaseModel):
     question_order: Optional[int] = None
     message: Optional[str] = None
 
+class SessionReportResponse(BaseModel):
+    id: int
+    session_id: int
+    avg_pace_wpm: Optional[float] = None
+    total_filler_count: Optional[int] = None
+    avg_confidence_score: Optional[float] = None
+    total_pause_count: Optional[int] = None
+    metrics_breakdown: Optional[dict] = None
+    summary_text: Optional[str] = None
+    generated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
 class SessionEndResponse(BaseModel):
     session_id: int
     status: str
+    report: Optional[SessionReportResponse] = None

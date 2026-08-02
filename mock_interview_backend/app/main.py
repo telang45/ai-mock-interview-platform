@@ -6,7 +6,10 @@ from app.routers.auth import router as auth_router
 from app.routers.sessions import router as sessions_router
 from app.routers.answers import router as answers_router
 from app.routers.dashboard import router as dashboard_router
+from app.routers.history import router as history_router
+from app.routers.comparison import router as comparison_router
 from app.memory.session_store import session_store
+
 
 
 @asynccontextmanager
@@ -62,6 +65,9 @@ app.include_router(auth_router)
 app.include_router(sessions_router)
 app.include_router(answers_router)
 app.include_router(dashboard_router)
+app.include_router(history_router)
+app.include_router(comparison_router)
+
 
 
 @app.get("/")

@@ -36,5 +36,7 @@ async def init_db() -> None:
         from app.models.session_question import SessionQuestion
         from app.models.answer_analysis import AnswerAnalysis
         from app.models.session_report import SessionReport
+        from app.models.session_comparison import SessionComparison
         await conn.run_sync(Base.metadata.create_all)
+
 

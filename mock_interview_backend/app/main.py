@@ -5,7 +5,9 @@ from app.core.database import init_db
 from app.routers.auth import router as auth_router
 from app.routers.sessions import router as sessions_router
 from app.routers.answers import router as answers_router
+from app.routers.dashboard import router as dashboard_router
 from app.memory.session_store import session_store
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -59,6 +61,8 @@ async def llm_service_error_handler(request: Request, exc: LLMServiceError):
 app.include_router(auth_router)
 app.include_router(sessions_router)
 app.include_router(answers_router)
+app.include_router(dashboard_router)
+
 
 @app.get("/")
 async def root():

@@ -21,12 +21,14 @@ class SessionCreateRequest(BaseModel):
 class QuestionDetail(BaseModel):
     question_id: Optional[int] = None
     text: Optional[str] = None
+    order: Optional[int] = None       # added to show question order in the bank
 
 class SessionCreateResponse(BaseModel):
     session_id: int
     mode: str
     domain: Optional[str] = None
     status: str
+    question_bank: Optional[List[QuestionDetail]] = None   # <-- added
     first_question: Optional[QuestionDetail] = None
 
 class NextQuestionResponse(BaseModel):

@@ -23,7 +23,6 @@ async def create_session(db: AsyncSession, user_id: int, data: SessionCreateRequ
     
     # 2. Insert questions based on mode
     if data.mode == "scripted_own":
-        # questions list is validated to be non-empty in schema
         for idx, q_text in enumerate(data.questions, start=1):
             questions_to_insert.append(
                 SessionQuestion(
@@ -61,7 +60,36 @@ async def create_session(db: AsyncSession, user_id: int, data: SessionCreateRequ
     await db.commit()
     await db.refresh(new_session)
 
-    # Fetch the first question from DB to get its generated ID
+    # 3. Build the response depending on mode
+    if data.mode == "scripted_bank":
+        # Return the full question bank so the user can study it first
+        stmt = select(SessionQuestion).where(
+            SessionQuestion.session_id == new_session.id
+        ).order_by(SessionQuestion.question_order)
+        res = await db.execute(stmt)
+        all_questions = res.scalars().all()
+        question_bank = [
+            {
+                "question_id": q.id,
+                "text": q.question_text,
+                "order": q.question_order
+            }
+            for q in all_questions
+        ]
+        first_q = question_bank[0] if question_bank else None
+        return {
+            "session_id": new_session.id,
+            "mode": new_session.mode,
+            "domain": new_session.domain,
+            "status": new_session.status,
+            "question_bank": question_bank,
+            "first_question": {
+                "question_id": first_q["question_id"] if first_q else None,
+                "text": first_q["text"] if first_q else None
+            }
+        }
+
+    # For scripted_own and live_adaptive: just return the first question
     stmt = select(SessionQuestion).where(
         SessionQuestion.session_id == new_session.id,
         SessionQuestion.question_order == 1

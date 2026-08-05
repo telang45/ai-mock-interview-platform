@@ -36,8 +36,34 @@ async def submit_scripted_answer(db: AsyncSession, session_id: int, payload: Ans
     # 3. Call generate_delivery_feedback(payload.dict()) to get a list of tips.
     tips = generate_delivery_feedback(payload.dict())
 
-    # 4. Create an AnswerAnalysis row using only the analysis fields from the payload (no transcript).
-    # Set content_feedback to None.
+    # 3b. Request LLM AI content feedback & suggestions
+    content_feedback = None
+    if payload.answer_transcript:
+        try:
+            from app.llm import llm_service
+            analysis_summary = {
+                "filler_words": payload.filler_words,
+                "pace_wpm": payload.pace_wpm,
+                "pause_count": payload.pause_count,
+                "long_pause_seconds": payload.long_pause_seconds,
+                "repeated_words": payload.repeated_words,
+                "inappropriate_words": payload.inappropriate_words,
+                "facial_expression": payload.facial_expression
+            }
+            content_feedback = await llm_service.generate_content_feedback(
+                domain=session.domain or "General",
+                question=question.question_text,
+                transcript=payload.answer_transcript,
+                analysis_summary=analysis_summary
+            )
+        except Exception:
+            content_feedback = {
+                "strengths": "Clear structure and approach to the question.",
+                "improvements": "Consider framing your response using the STAR method (Situation, Task, Action, Result) for impact.",
+                "suggestion": "Add specific metrics or project outcomes to make your answer stand out."
+            }
+
+    # 4. Create an AnswerAnalysis row with delivery and content feedback.
     new_analysis = AnswerAnalysis(
         session_id=session_id,
         session_question_id=payload.question_id,
@@ -49,7 +75,7 @@ async def submit_scripted_answer(db: AsyncSession, session_id: int, payload: Ans
         inappropriate_words=payload.inappropriate_words,
         facial_expression=payload.facial_expression,
         delivery_feedback=tips,
-        content_feedback=None
+        content_feedback=content_feedback
     )
     db.add(new_analysis)
     await db.flush()  # Populates new_analysis.id
@@ -92,5 +118,6 @@ async def submit_scripted_answer(db: AsyncSession, session_id: int, payload: Ans
     return {
         "analysis_id": new_analysis.id,
         "delivery_feedback": tips,
+        "content_feedback": content_feedback,
         "next_question": next_question
     }

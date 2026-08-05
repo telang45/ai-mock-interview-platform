@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import json
 from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from app.core.database import init_db
 from app.routers.auth import router as auth_router
 from app.routers.sessions import router as sessions_router
@@ -19,6 +20,20 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title="Mock Interview Backend", lifespan=lifespan)
+
+# Allow the Next.js frontend (localhost:3000) to call the API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000", "http://127.0.0.1:3000",
+        "http://localhost:5173", "http://127.0.0.1:5173",
+        "http://localhost:3001", "http://127.0.0.1:3001",
+        "http://localhost:8080", "http://127.0.0.1:8080",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.middleware("http")
 async def intercept_session_creation(request: Request, call_next):

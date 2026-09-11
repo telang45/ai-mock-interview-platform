@@ -2,6 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from datetime import datetime, timezone
 from app.models.answer_analysis import AnswerAnalysis
+from app.models.session_question import SessionQuestion
 from app.models.session_report import SessionReport
 
 async def generate_session_report(db: AsyncSession, session_id: int) -> SessionReport:
@@ -23,7 +24,7 @@ async def generate_session_report(db: AsyncSession, session_id: int) -> SessionR
             total_filler_count=0,
             avg_confidence_score=0.0,
             total_pause_count=0,
-            metrics_breakdown={"answers": []},
+            metrics_breakdown={"questions": []},
             summary_text="Session completed. No answer responses were recorded for evaluation.",
             generated_at=datetime.now(timezone.utc)
         )
@@ -45,23 +46,30 @@ async def generate_session_report(db: AsyncSession, session_id: int) -> SessionR
         if ans.facial_expression and isinstance(ans.facial_expression, dict):
             score = ans.facial_expression.get("confidence_score")
             if score is not None:
-                confidence_scores.append(float(score))
+                raw = float(score)
+                # Normalize: values > 1.0 are on a 0-100 scale; convert to 0.0-1.0
+                confidence_scores.append(raw if raw <= 1.0 else round(raw / 100.0, 4))
             else:
-                # Derive from facial expression dict or fallback
+                # Derive from facial expression dict or fallback (normalized 0.0-1.0)
                 neutral = float(ans.facial_expression.get("neutral", 0.7))
                 happy = float(ans.facial_expression.get("happy", 0.3))
-                confidence_scores.append(round((neutral * 70 + happy * 30), 2))
+                confidence_scores.append(round(neutral * 0.70 + happy * 0.30, 4))
         else:
-            confidence_scores.append(78.0)
+            confidence_scores.append(0.78)
 
     avg_confidence_score = (
         sum(confidence_scores) / len(confidence_scores)
         if confidence_scores
-        else 78.0
+        else 0.78
     )
 
     pauses = [ans.pause_count for ans in answers if ans.pause_count is not None]
     total_pause_count = sum(pauses) if pauses else 0
+
+    # Map session question id -> question text for the per-question breakdown
+    q_stmt = select(SessionQuestion).where(SessionQuestion.session_id == session_id)
+    q_res = await db.execute(q_stmt)
+    question_text_map = {q.id: q.question_text for q in q_res.scalars().all()}
 
     answers_detail = []
     for ans in answers:
@@ -73,6 +81,7 @@ async def generate_session_report(db: AsyncSession, session_id: int) -> SessionR
         answers_detail.append({
             "answer_id": ans.id,
             "session_question_id": ans.session_question_id,
+            "question_text": question_text_map.get(ans.session_question_id, ""),
             "pace_wpm": float(ans.pace_wpm) if ans.pace_wpm is not None else 0,
             "filler_count": ans_fillers,
             "confidence_score": float(avg_confidence_score),
@@ -84,7 +93,7 @@ async def generate_session_report(db: AsyncSession, session_id: int) -> SessionR
         "total_filler_count": total_filler_count,
         "avg_confidence_score": avg_confidence_score,
         "total_pause_count": total_pause_count,
-        "answers": answers_detail
+        "questions": answers_detail
     }
 
     summary_parts = [f"Session completed with {len(answers)} answer(s)."]
@@ -94,7 +103,7 @@ async def generate_session_report(db: AsyncSession, session_id: int) -> SessionR
         summary_parts.append(f"Total filler word count: {total_filler_count}.")
     else:
         summary_parts.append("Excellent filler word control throughout.")
-    summary_parts.append(f"Overall confidence score: {avg_confidence_score:.1f}%.")
+    summary_parts.append(f"Overall confidence score: {avg_confidence_score * 100:.1f}%.")
     summary_text = " ".join(summary_parts)
 
     # 3. Check if a report already exists for this session_id (to avoid UniqueViolation)

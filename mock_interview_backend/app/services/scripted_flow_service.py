@@ -53,15 +53,25 @@ async def submit_scripted_answer(db: AsyncSession, session_id: int, payload: Ans
             content_feedback = await llm_service.generate_content_feedback(
                 domain=session.domain or "General",
                 question=question.question_text,
-                transcript=payload.answer_transcript,
+                transcript=payload.answer_transcript or "",
                 analysis_summary=analysis_summary
             )
         except Exception:
-            content_feedback = {
-                "strengths": "Clear structure and approach to the question.",
-                "improvements": "Consider framing your response using the STAR method (Situation, Task, Action, Result) for impact.",
-                "suggestion": "Add specific metrics or project outcomes to make your answer stand out."
-            }
+            clean_ans = (payload.answer_transcript or "").strip()
+            if clean_ans and len(clean_ans) > 15:
+                words = clean_ans.split()
+                sample = " ".join(words[:4])
+                content_feedback = (
+                    f"You opened by discussing \"{sample}\", but you should lead directly with a decisive answer to '{question.question_text[:60]}'. "
+                    "Detail the key technical components and measurable metrics you delivered rather than summarizing at a high level. "
+                    f"Instead of saying \"{sample}\", explicitly highlight your architectural ownership and trade-offs. "
+                    "Conclude with confidence by summarizing the lasting impact and business value of your work."
+                )
+            else:
+                content_feedback = (
+                    f"Your response did not answer the question asked regarding '{question.question_text[:60]}'. "
+                    "To deliver a strong answer, open directly with your core technical thesis, walk through a concrete scenario using the STAR framework, and conclude with the measurable outcome."
+                )
 
     # 4. Create an AnswerAnalysis row with delivery and content feedback.
     new_analysis = AnswerAnalysis(

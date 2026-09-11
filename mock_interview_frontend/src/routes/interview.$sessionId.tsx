@@ -10,7 +10,6 @@ import {
   getSessionDetail,
   getUserId,
   submitAnswer,
-  type ContentFeedback,
   type SessionReport,
   type HistorySessionDetail,
 } from "@/lib/api";
@@ -30,7 +29,7 @@ export const Route = createFileRoute("/interview/$sessionId")(  {
 interface LogEntry {
   question: string;
   delivery: string[];
-  content: ContentFeedback;
+  content: string;
   metrics: { pace: number; fillers: number; pauses: number; confidence: number };
 }
 
@@ -50,6 +49,8 @@ function InterviewPage() {
   const [elapsed, setElapsed] = useState(0);
   const [detail, setDetail] = useState<HistorySessionDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [manualText, setManualText] = useState("");
 
   // Fetch session detail
   useEffect(() => {
@@ -66,7 +67,10 @@ function InterviewPage() {
     getNextQuestion(sessionId).then((q) => {
       if (q.question_id) setQuestion({ question_id: q.question_id, text: q.text ?? "", ...(q.question_order != null ? { order: q.question_order } : {}) });
       else setPhase("done");
-    }).catch(() => setPhase("done"));
+    }).catch((err) => {
+      setError(err instanceof Error ? err.message : "Failed to load interview questions.");
+      setPhase("done");
+    });
   }, [sessionId, navigate]);
 
   useEffect(() => {
@@ -77,8 +81,17 @@ function InterviewPage() {
 
   const startAnswering = useCallback(async () => {
     setFeedback(null);
-    await camera.start();
+    setError(null);
+    setManualText("");
+    // Start speech recognition synchronously within the click gesture.
+    // SpeechRecognition.start() must run before any await, otherwise the
+    // browser blocks it for lacking a user-activation context.
     speech.start();
+    try {
+      await camera.start();
+    } catch {
+      /* camera errors are surfaced via camera.error */
+    }
     startedAt.current = Date.now();
     setElapsed(0);
     setPhase("answering");
@@ -87,23 +100,25 @@ function InterviewPage() {
   async function finishAnswer() {
     if (!question || submitting) return;
     setSubmitting(true);
-    const transcript = speech.stop();
+    setError(null);
+    const spoken = speech.stop();
+    // If speech recognition captured nothing, fall back to manually typed text.
+    const transcript = (spoken && spoken.trim()) || manualText.trim();
     camera.stop();
     const seconds = Math.max(1, Math.round((Date.now() - startedAt.current) / 1000));
     const local = analyzeTranscript(transcript, seconds);
-    const isAdaptive = detail?.mode === "live_adaptive";
 
     try {
       const res = await submitAnswer(sessionId, {
         question_id: question.question_id,
         ...local,
-        ...(isAdaptive ? { answer_transcript: transcript } : {}),
+        answer_transcript: transcript,
       });
 
       const entry: LogEntry = {
         question: question.text,
         delivery: res.delivery_feedback,
-        content: res.content_feedback ?? { what_to_say_more: "", what_to_avoid: "", structural_tip: "" },
+        content: res.content_feedback ?? "",
         metrics: {
           pace: local.pace_wpm,
           fillers: Object.values(local.filler_words).reduce((a, b) => a + b, 0),
@@ -113,10 +128,16 @@ function InterviewPage() {
       };
       setLog((l) => [...l, entry]);
       setFeedback(entry);
-      setNextQ(res.next_question ? { question_id: res.next_question.question_id!, text: res.next_question.text ?? "" } : null);
+      setManualText("");
+      // A next question only exists when the backend returns a real question id.
+      const nq = res.next_question;
+      setNextQ(nq && nq.question_id != null ? { question_id: nq.question_id, text: nq.text ?? "" } : null);
       setPhase("feedback");
     } catch (err) {
       console.error("Failed to submit answer:", err);
+      setError(err instanceof Error ? err.message : "Failed to submit answer. Please try again.");
+      // Allow the user to retry instead of being stuck.
+      setPhase("idle");
     } finally {
       setSubmitting(false);
     }
@@ -126,6 +147,7 @@ function InterviewPage() {
     if (!nextQ) return;
     setQuestion(nextQ);
     setNextQ(null);
+    setManualText("");
     void startAnswering();
   }
 
@@ -136,6 +158,7 @@ function InterviewPage() {
       setPhase("done");
     } catch (err) {
       console.error("Failed to end session:", err);
+      setError(err instanceof Error ? err.message : "Failed to end session. Please try again.");
     }
   }
 
@@ -230,6 +253,7 @@ function InterviewPage() {
                 )}
                 {camera.error && <p className="mt-2 text-sm text-destructive">{camera.error}</p>}
                 {speech.error && <p className="mt-2 text-sm text-destructive">{speech.error}</p>}
+                {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
                 <p className="mt-3 min-h-24 whitespace-pre-wrap rounded-lg bg-muted/50 p-4 text-sm leading-relaxed text-foreground">
                   {speech.transcript}
                   <span className="text-muted-foreground">{speech.interim}</span>
@@ -239,6 +263,21 @@ function InterviewPage() {
                     </span>
                   )}
                 </p>
+
+                {phase === "answering" && (
+                  <div className="mt-3">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Speech not capturing? Type or paste your answer here (used if empty above):
+                    </label>
+                    <textarea
+                      value={manualText}
+                      onChange={(e) => setManualText(e.target.value)}
+                      rows={3}
+                      placeholder="e.g. I led a cross-functional team that shipped the feature two weeks early, improving retention by 12%."
+                      className="mt-1 w-full resize-none rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+                )}
 
                 <div className="mt-4 flex flex-wrap gap-3">
                   {phase === "idle" && (
@@ -296,9 +335,7 @@ function InterviewPage() {
                 </div>
                 <div className="space-y-3 text-sm">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Content</p>
-                  <p><span className="font-medium">Say more: </span>{feedback.content.what_to_say_more}</p>
-                  <p><span className="font-medium">Avoid: </span>{feedback.content.what_to_avoid}</p>
-                  <p><span className="font-medium">Structure: </span>{feedback.content.structural_tip}</p>
+                  <p className="whitespace-pre-wrap">{typeof feedback.content === 'string' ? feedback.content : (feedback.content ? JSON.stringify(feedback.content) : "No content feedback available.")}</p>
                 </div>
               </div>
             </div>
@@ -312,7 +349,7 @@ function InterviewPage() {
                   <div className="mt-4 grid gap-3 sm:grid-cols-4">
                     <Stat label="Avg pace" value={`${report.avg_pace_wpm ?? 0} wpm`} />
                     <Stat label="Filler words" value={String(report.total_filler_count ?? 0)} />
-                    <Stat label="Avg confidence" value={`${Math.round((report.avg_confidence_score ?? 0) * 100)}%`} />
+                    <Stat label="Avg confidence" value={`${Math.round((report.avg_confidence_score ?? 0) > 1 ? (report.avg_confidence_score ?? 0) : (report.avg_confidence_score ?? 0) * 100)}%`} />
                     <Stat label="Pauses" value={String(report.total_pause_count ?? 0)} />
                   </div>
                   {report.summary_text && (
@@ -324,7 +361,7 @@ function InterviewPage() {
                         <p className="font-medium text-foreground">{m.question_text}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {m.pace_wpm} wpm · {m.filler_count} fillers · {m.pause_count} pauses ·{" "}
-                          {Math.round((m.confidence_score ?? 0) * 100)}% confidence
+                           {Math.round((m.confidence_score ?? 0) > 1 ? (m.confidence_score ?? 0) : (m.confidence_score ?? 0) * 100)}% confidence
                         </p>
                       </div>
                     ))}

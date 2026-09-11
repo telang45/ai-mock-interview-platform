@@ -25,12 +25,18 @@ class LiveSessionStore:
             "history": []
         }
 
-    def append_turn(self, session_id: int, question: str, analysis_summary: dict):
-        if session_id in self._sessions:
-            self._sessions[session_id]["history"].append({
-                "question": question,
-                "analysis_summary": analysis_summary
-            })
+    def append_turn(self, session_id: int, question: str, analysis_summary: dict, answer_transcript: str = ""):
+        if session_id not in self._sessions:
+            import logging
+            logging.getLogger("app.session_store").warning(
+                f"Session {session_id} was not initialized in store; auto-initializing."
+            )
+            self._sessions[session_id] = {"domain": None, "first_question": None, "history": []}
+        self._sessions[session_id]["history"].append({
+            "question": question,
+            "analysis_summary": analysis_summary,
+            "answer_transcript": answer_transcript
+        })
 
     def get_context(self, session_id: int) -> dict:
         return self._sessions.get(session_id, {})

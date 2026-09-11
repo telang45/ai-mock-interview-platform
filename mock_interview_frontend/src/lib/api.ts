@@ -143,16 +143,12 @@ export interface AnswerPayload {
   answer_transcript?: string | undefined;
 }
 
-export interface ContentFeedback {
-  what_to_say_more: string;
-  what_to_avoid: string;
-  structural_tip: string;
-}
+export type ContentFeedback = string;
 
 export interface AnswerSubmitResponse {
   analysis_id: number;
   delivery_feedback: string[];
-  content_feedback: ContentFeedback | null;
+  content_feedback: string | null;
   next_question: { question_id: number | null; text: string | null; question_order?: number | null | undefined } | null;
 }
 
@@ -170,7 +166,9 @@ export async function submitAnswer(
       long_pause_seconds: 0.0, // frontend doesn't measure this
       repeated_words: payload.repeated_words,
       inappropriate_words: payload.inappropriate_words,
-      facial_expression: {},  // frontend doesn't capture this
+      facial_expression: payload.confidence_score != null
+        ? { confidence_score: payload.confidence_score }
+        : {},
       answer_transcript: payload.answer_transcript ?? undefined,
     }),
   });
@@ -268,7 +266,7 @@ export interface AnswerAnalysisDetail {
   inappropriate_words: string[] | null;
   facial_expression: Record<string, unknown> | null;
   delivery_feedback: string[] | null;
-  content_feedback: ContentFeedback | Record<string, string> | null;
+  content_feedback: string | null;
   answered_at: string;
 }
 

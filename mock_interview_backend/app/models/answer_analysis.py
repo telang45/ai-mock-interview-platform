@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Numeric, DateTime, text, ForeignKey
+from sqlalchemy import Column, Integer, Numeric, DateTime, text, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -17,7 +17,7 @@ class AnswerAnalysis(Base):
     inappropriate_words = Column(JSONB, nullable=True)
     facial_expression = Column(JSONB, nullable=True)
     delivery_feedback = Column(JSONB, nullable=True)
-    content_feedback = Column(JSONB, nullable=True)
+    content_feedback = Column(Text, nullable=True)
     answered_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
 
     # Relationships

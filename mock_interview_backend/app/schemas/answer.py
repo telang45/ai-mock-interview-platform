@@ -21,4 +21,4 @@ class AnswerSubmitResponse(BaseModel):
     analysis_id: int
     delivery_feedback: List[str]
     next_question: Optional[NextQuestionInfo] = None
-    content_feedback: Optional[Dict[str, str]] = None
+    content_feedback: Optional[str] = None

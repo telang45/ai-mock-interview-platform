@@ -28,7 +28,7 @@ class AnswerAnalysisDetail(BaseModel):
     inappropriate_words: Optional[List[str]] = None
     facial_expression: Optional[Dict[str, Any]] = None
     delivery_feedback: Optional[List[str]] = None
-    content_feedback: Optional[Dict[str, Any]] = None
+    content_feedback: Optional[str] = None
     answered_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

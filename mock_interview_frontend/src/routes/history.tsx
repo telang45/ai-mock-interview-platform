@@ -130,9 +130,8 @@ function HistoryPage() {
                         {i + 1}. {q.question_text}
                       </p>
                       <p className="mt-2 text-xs text-muted-foreground">
-                        {q.analysis!.pace_wpm ?? 0} wpm · {fillerCount(q.analysis!.filler_words)} fillers ·{" "}
-                        {q.analysis!.pause_count ?? 0} pauses ·{" "}
-                        0% confidence
+                        {q.analysis!.pace_wpm ?? 0} wpm · {fillerCount(q.analysis!.filler_words)} fillers · {" "}
+                        {q.analysis!.pause_count ?? 0} pauses
                       </p>
                       {q.analysis!.delivery_feedback && (
                         <ul className="mt-3 space-y-1 text-sm text-foreground">
@@ -141,16 +140,12 @@ function HistoryPage() {
                           ))}
                         </ul>
                       )}
-                      {q.analysis!.content_feedback && (() => {
-                        const cf = q.analysis!.content_feedback as Record<string, string>;
-                        return (
-                          <div className="mt-3 space-y-1 text-sm text-muted-foreground">
-                            <p><span className="font-medium text-foreground">Say more: </span>{cf["what_to_say_more"] ?? ""}</p>
-                            <p><span className="font-medium text-foreground">Avoid: </span>{cf["what_to_avoid"] ?? ""}</p>
-                            <p><span className="font-medium text-foreground">Structure: </span>{cf["structural_tip"] ?? ""}</p>
-                          </div>
-                        );
-                      })()}
+                      {q.analysis!.content_feedback && (
+                        <div className="mt-3 space-y-1 text-sm text-muted-foreground">
+                          <p className="font-medium text-foreground">Coaching</p>
+                          <p className="whitespace-pre-wrap">{typeof q.analysis!.content_feedback === 'string' ? q.analysis!.content_feedback : JSON.stringify(q.analysis!.content_feedback)}</p>
+                        </div>
+                      )}
                     </div>
                   ))}
               </div>

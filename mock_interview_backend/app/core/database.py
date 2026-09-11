@@ -1,4 +1,5 @@
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy import text
 from sqlalchemy.orm import declarative_base
 from app.core.config import settings
 
@@ -38,5 +39,15 @@ async def init_db() -> None:
         from app.models.session_report import SessionReport
         from app.models.session_comparison import SessionComparison
         await conn.run_sync(Base.metadata.create_all)
+
+        # Migrate a legacy JSONB content_feedback column to TEXT for databases
+        # created before content_feedback became a plain string. Safe to run
+        # when the column is already TEXT or absent.
+        try:
+            await conn.execute(text(
+                "ALTER TABLE answer_analysis ALTER COLUMN content_feedback TYPE TEXT USING content_feedback::text"
+            ))
+        except Exception:
+            pass
 
 

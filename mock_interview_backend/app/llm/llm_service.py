@@ -83,34 +83,23 @@ async def generate_next_question(domain: str, history: list[dict], latest_transc
     prompt = prompts.next_question_prompt(domain, history, latest_transcript)
     messages = [{"role": "user", "content": prompt}]
     try:
-        return await call_llm(messages)
+        return await call_llm(messages, temperature=0.7)
     except LLMServiceError as e:
         raise LLMServiceError(f"Failed to generate next question: {str(e)}") from e
 
-async def generate_content_feedback(domain: str, question: str, transcript: str, analysis_summary: dict) -> dict:
-    prompt = prompts.content_feedback_prompt(domain, question, transcript, analysis_summary)
-    messages = [{"role": "user", "content": prompt}]
+async def generate_content_feedback(domain: str, question: str, transcript: str, analysis_summary: dict) -> str:
+    system_prompt = prompts.content_feedback_system_prompt()
+    user_prompt = prompts.content_feedback_user_prompt(domain, question, transcript, analysis_summary)
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt}
+    ]
     try:
-        response_text = await call_llm(messages)
-        cleaned = _clean_json_response(response_text)
-        extracted = _extract_json(cleaned, is_array=False)
-        feedback = _parse_json(extracted)
-        if not isinstance(feedback, dict):
-            raise LLMServiceError("LLM response did not contain a JSON object")
-
-        # Flatten any list or dict values to single strings (the LLM sometimes returns nested objects)
-        flat_feedback = {}
-        for key, value in feedback.items():
-            if isinstance(value, list):
-                flat_feedback[key] = " ".join(str(v) for v in value if v)
-            elif isinstance(value, dict):
-                flat_feedback[key] = " ".join(str(v) for v in value.values())
-            else:
-                flat_feedback[key] = str(value)
-
-        return flat_feedback
-    except (LLMServiceError, json.JSONDecodeError) as e:
+        response_text = await call_llm(messages, temperature=0.7)
+    except LLMServiceError as e:
         raise LLMServiceError(f"Failed to generate content feedback: {str(e)}") from e
+    # Return as a clean, single tailored coaching paragraph.
+    return response_text.strip()
 
 async def generate_comparison_insight(metrics_a: dict, metrics_b: dict) -> str:
     prompt = prompts.comparison_prompt(metrics_a, metrics_b)

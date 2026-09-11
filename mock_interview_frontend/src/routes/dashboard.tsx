@@ -47,7 +47,7 @@ function DashboardPage() {
 
   const confidence = (data?.confidence_trend ?? []).map((d, i) => ({
     name: `S${i + 1}`,
-    value: Math.round((d.avg_confidence ?? 0) * 100),
+    value: Math.round((d.avg_confidence ?? 0) > 1 ? (d.avg_confidence ?? 0) : (d.avg_confidence ?? 0) * 100),
     date: d.date,
   }));
   const fillers = (data?.filler_trend ?? []).map((d, i) => ({

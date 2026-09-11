@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { createSession, DOMAINS, getUserId, type Mode } from "@/lib/api";
+import { createSession, DOMAINS, getUserId, type Mode, type QuestionDetail } from "@/lib/api";
 
 export const Route = createFileRoute("/setup")(  {
   head: () => ({
@@ -30,6 +30,10 @@ function SetupPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Review phase state for scripted_bank
+  const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
+  const [reviewQuestions, setReviewQuestions] = useState<QuestionDetail[]>([]);
+
   useEffect(() => {
     if (!getUserId()) navigate({ to: "/" });
   }, [navigate]);
@@ -41,10 +45,17 @@ function SetupPage() {
       const res = await createSession({
         mode,
         domain,
-        questions: mode === "user_provided" ? questions.split("\n") : undefined,
+        questions: mode === "user_provided" ? questions.split("\n").map(q => q.trim()).filter(Boolean) : undefined,
         question_count: mode === "scripted_bank" ? count : undefined,
       });
-      navigate({ to: "/interview/$sessionId", params: { sessionId: String(res.session_id) } });
+
+      // For scripted_bank, show the review phase instead of navigating directly
+      if (mode === "scripted_bank" && res.question_bank && res.question_bank.length > 0) {
+        setReviewSessionId(res.session_id);
+        setReviewQuestions(res.question_bank);
+      } else {
+        navigate({ to: "/interview/$sessionId", params: { sessionId: String(res.session_id) } });
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to create session.");
     } finally {
@@ -52,6 +63,59 @@ function SetupPage() {
     }
   }
 
+  function startReviewedInterview() {
+    if (reviewSessionId != null) {
+      navigate({ to: "/interview/$sessionId", params: { sessionId: String(reviewSessionId) } });
+    }
+  }
+
+  function goBackToSetup() {
+    setReviewSessionId(null);
+    setReviewQuestions([]);
+  }
+
+  // ── Review phase UI ──────────────────────────────────────────────
+  if (reviewSessionId != null && reviewQuestions.length > 0) {
+    return (
+      <AppShell>
+        <h1 className="text-2xl font-semibold text-foreground">Review Your Questions</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Here are the questions generated for your <strong>{domain}</strong> interview. Take a moment to
+          review them before you begin.
+        </p>
+
+        <div className="mt-6 card-soft max-w-3xl p-6">
+          <ol className="space-y-4">
+            {reviewQuestions.map((q, i) => (
+              <li key={q.question_id ?? i} className="rounded-lg border border-border bg-muted/40 p-4">
+                <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                  Question {q.order ?? i + 1}
+                </span>
+                <p className="mt-1 text-sm font-medium text-foreground">{q.text}</p>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-8 flex gap-3">
+            <button
+              onClick={startReviewedInterview}
+              className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              I'm Ready – Start Interview
+            </button>
+            <button
+              onClick={goBackToSetup}
+              className="rounded-lg border border-border px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              Back to Setup
+            </button>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  // ── Normal setup UI ──────────────────────────────────────────────
   return (
     <AppShell>
       <h1 className="text-2xl font-semibold text-foreground">Set up your interview</h1>

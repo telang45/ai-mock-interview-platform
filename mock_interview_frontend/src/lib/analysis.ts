@@ -44,14 +44,22 @@ export function analyzeTranscript(transcript: string, durationSeconds: number): 
 
   const pause_count = Math.floor(Math.random() * 3); // simulated, <= 2
 
-  const counts: Record<string, number> = {};
+  const repeated_words: Record<string, number> = {};
+  let currentWord = "";
+  let currentStreak = 0;
   for (const raw of words) {
     const w = raw.replace(/[^a-z']/g, "");
-    if (w.length < 4 || STOP_WORDS.has(w)) continue;
-    counts[w] = (counts[w] ?? 0) + 1;
+    if (!w) continue;
+    if (w === currentWord) {
+      currentStreak++;
+      if (currentStreak > 2) {
+        repeated_words[w] = Math.max(repeated_words[w] ?? 0, currentStreak);
+      }
+    } else {
+      currentWord = w;
+      currentStreak = 1;
+    }
   }
-  const repeated_words: Record<string, number> = {};
-  for (const [w, c] of Object.entries(counts)) if (c > 2) repeated_words[w] = c;
 
   const inappropriate_words = INAPPROPRIATE_WORDS.filter((w) =>
     new RegExp(`\\b${w.replace(" ", "\\s+")}\\b`).test(text),

@@ -89,11 +89,10 @@ async def test_live_adaptive_flow():
         res_data = submit_res.json()
         assert "analysis_id" in res_data
         
-        # Verify content feedback is present (stubs)
+        # Verify content feedback is present as a free-form paragraph string
         content_feedback = res_data["content_feedback"]
-        assert "what_to_say_more" in content_feedback
-        assert "what_to_avoid" in content_feedback
-        assert "structural_tip" in content_feedback
+        assert isinstance(content_feedback, str)
+        assert len(content_feedback.strip()) > 0
 
         # Verify next question is returned
         next_q = res_data["next_question"]

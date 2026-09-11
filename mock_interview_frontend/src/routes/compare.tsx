@@ -124,7 +124,7 @@ function ComparePage() {
                 <dl className="mt-4 space-y-2 text-sm">
                   <Row k="Average pace" v={`${m.avg_pace_wpm ?? 0} wpm`} />
                   <Row k="Filler words" v={String(m.total_filler_count ?? 0)} />
-                  <Row k="Average confidence" v={`${Math.round((m.avg_confidence_score ?? 0) * 100)}%`} />
+                  <Row k="Average confidence" v={`${Math.round((m.avg_confidence_score ?? 0) > 1 ? (m.avg_confidence_score ?? 0) : (m.avg_confidence_score ?? 0) * 100)}%`} />
                   <Row k="Pauses" v={String(m.total_pause_count ?? 0)} />
                 </dl>
               </div>

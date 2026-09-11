@@ -60,6 +60,16 @@ async def create_session(db: AsyncSession, user_id: int, data: SessionCreateRequ
     await db.commit()
     await db.refresh(new_session)
 
+    if data.mode == "live_adaptive":
+        from app.memory.session_store import session_store
+        import logging
+        try:
+            session_store.init_session(new_session.id, new_session.domain, "Tell me about yourself.")
+        except Exception as e:
+            logging.getLogger("app.sessions").error(
+                f"Failed to initialize live session store for session {new_session.id}: {e}"
+            )
+
     # 3. Build the response depending on mode
     if data.mode == "scripted_bank":
         # Return the full question bank so the user can study it first

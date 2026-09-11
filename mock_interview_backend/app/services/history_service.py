@@ -65,14 +65,6 @@ async def get_session_detail(db: AsyncSession, user_id: int, session_id: int) ->
             detail="Not authorized to access this session"
         )
 
-    # If session is still in progress, auto-complete it and generate report on demand
-    if session.status != "completed":
-        from datetime import datetime, timezone
-        from app.services.report_service import generate_session_report
-        session.status = "completed"
-        session.ended_at = datetime.now(timezone.utc)
-        await generate_session_report(db, session_id)
-        await db.commit()
 
     # Fetch questions
     stmt_q = select(SessionQuestion).where(
